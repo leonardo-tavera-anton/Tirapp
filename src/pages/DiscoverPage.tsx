@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { SlidersHorizontal } from 'lucide-react';
-import { getDiscoverProfiles } from '../services/profileService';
+import { getDiscoverProfiles, upsertProfile } from '../services/profileService';
 import { recordSwipe } from '../services/swipeService';
 import { useAuthStore } from '../store/useAuthStore';
 import type { InterestedIn, Profile, SwipeAction } from '../types/database';
@@ -9,15 +9,18 @@ import { SwipeDeck } from '../components/SwipeDeck';
 import { MatchModal } from '../components/MatchModal';
 import { ProfileDetailModal } from '../components/ProfileDetailModal';
 
+const MAX_DISTANCE = 169;
+
 function getAge(birthDate: string): number {
   const birth = new Date(birthDate);
+  if (Number.isNaN(birth.getTime())) return 25;
   const today = new Date();
   let age = today.getFullYear() - birth.getFullYear();
   const m = today.getMonth() - birth.getMonth();
   if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) {
     age--;
   }
-  return age;
+  return Math.max(18, age);
 }
 
 function getDistanceKm(
@@ -26,7 +29,12 @@ function getDistanceKm(
   lat2?: number | null,
   lon2?: number | null
 ): number | null {
-  if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) {
+  if (
+    typeof lat1 !== 'number' ||
+    typeof lon1 !== 'number' ||
+    typeof lat2 !== 'number' ||
+    typeof lon2 !== 'number'
+  ) {
     return null;
   }
   const toRad = (deg: number) => (deg * Math.PI) / 180;
@@ -43,28 +51,20 @@ interface DiscoverPageProps {
   onOpenChat: () => void;
 }
 
-const MAX_DISTANCE = 169;
-
 export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
-  const { profile } = useAuthStore();
+  const { profile, setProfile } = useAuthStore();
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
   const [matchedUser, setMatchedUser] = useState<Profile | null>(null);
   const [inspectedProfile, setInspectedProfile] = useState<Profile | null>(null);
 
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [genderFilter, setGenderFilter] = useState<InterestedIn>(
-    profile?.interested_in ?? 'everyone'
-  );
   const [maxDistance, setMaxDistance] = useState<number>(MAX_DISTANCE);
   const [minAge, setMinAge] = useState<number>(18);
   const [maxAge, setMaxAge] = useState<number>(100);
 
-  useEffect(() => {
-    if (profile?.interested_in) {
-      setGenderFilter(profile.interested_in);
-    }
-  }, [profile?.interested_in]);
+  // Una sola preferencia: siempre sale de profile.interested_in
+  const preference: InterestedIn = profile?.interested_in ?? 'everyone';
 
   const loadFeed = useCallback(async () => {
     if (!profile?.id) return;
@@ -81,10 +81,25 @@ export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
     loadFeed();
   }, [loadFeed]);
 
+  const handlePreferenceChange = async (nextPref: InterestedIn) => {
+    if (!profile) return;
+    // Actualiza al instante en UI y persiste en perfil/Supabase
+    setProfile({ ...profile, interested_in: nextPref });
+    try {
+      const updated = await upsertProfile({
+        ...profile,
+        interested_in: nextPref,
+      });
+      setProfile(updated);
+    } catch {
+      // Mantiene el estado local aunque falle la red
+    }
+  };
+
   const filteredProfiles = useMemo(() => {
     return profiles.filter((p) => {
       const matchesGender =
-        genderFilter === 'everyone' || p.gender === genderFilter;
+        preference === 'everyone' || p.gender === preference;
 
       const age = getAge(p.birth_date);
       const matchesAge = age >= minAge && age <= maxAge;
@@ -102,7 +117,15 @@ export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
 
       return matchesGender && matchesAge && matchesDistance;
     });
-  }, [profiles, genderFilter, maxDistance, minAge, maxAge, profile]);
+  }, [
+    profiles,
+    preference,
+    maxDistance,
+    minAge,
+    maxAge,
+    profile?.latitude,
+    profile?.longitude,
+  ]);
 
   const handleAction = async (target: Profile, action: SwipeAction) => {
     if (!profile) return;
@@ -113,25 +136,25 @@ export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
     }
   };
 
-  const resetFilters = () => {
-    setGenderFilter(profile?.interested_in ?? 'everyone');
+  const resetFilters = async () => {
     setMaxDistance(MAX_DISTANCE);
     setMinAge(18);
     setMaxAge(100);
+    await handlePreferenceChange('everyone');
   };
 
   const hasActiveFilters =
     minAge !== 18 ||
     maxAge !== 100 ||
     maxDistance < MAX_DISTANCE ||
-    genderFilter !== (profile?.interested_in ?? 'everyone');
+    preference !== 'everyone';
 
   if (!profile) return null;
 
-  const genderLabel =
-    genderFilter === 'female'
+  const preferenceLabel =
+    preference === 'female'
       ? 'Mujeres'
-      : genderFilter === 'male'
+      : preference === 'male'
       ? 'Hombres'
       : 'Todos';
 
@@ -143,7 +166,7 @@ export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
             Tirapp
           </h1>
           <p className="text-xs text-zinc-400 mt-1">
-            {genderLabel} · Hasta {maxDistance} km
+            {preferenceLabel} · Hasta {maxDistance} km
           </p>
         </div>
 
@@ -170,15 +193,15 @@ export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
             className="overflow-hidden mb-3"
           >
             <div className="p-3.5 rounded-2xl bg-zinc-900/95 border border-zinc-800 space-y-3">
-              {/* Mostrarme */}
+              {/* Preferencia única sincronizada con Mi Perfil */}
               <div>
                 <label className="block text-[11px] text-zinc-400 mb-1">
-                  Mostrarme
+                  Mostrarme perfiles de
                 </label>
                 <select
-                  value={genderFilter}
+                  value={preference}
                   onChange={(e) =>
-                    setGenderFilter(e.target.value as InterestedIn)
+                    handlePreferenceChange(e.target.value as InterestedIn)
                   }
                   className="w-full px-3 py-2 rounded-xl bg-zinc-800 border border-zinc-700 text-xs text-white focus:outline-none focus:border-rose-500"
                 >
@@ -207,7 +230,7 @@ export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
                 />
               </div>
 
-              {/* Rango de edad 18 - 100 */}
+              {/* Rango de edad fijo 18 - 100 */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="text-zinc-400">Rango de edad (18 - 100)</span>
