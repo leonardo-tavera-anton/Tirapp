@@ -43,7 +43,7 @@ interface DiscoverPageProps {
   onOpenChat: () => void;
 }
 
-const MAX_DISTANCE_UNLIMITED = 1000;
+const MAX_DISTANCE = 169;
 
 export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
   const { profile } = useAuthStore();
@@ -56,7 +56,7 @@ export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
   const [genderFilter, setGenderFilter] = useState<InterestedIn>(
     profile?.interested_in ?? 'everyone'
   );
-  const [maxDistance, setMaxDistance] = useState<number>(MAX_DISTANCE_UNLIMITED);
+  const [maxDistance, setMaxDistance] = useState<number>(MAX_DISTANCE);
   const [minAge, setMinAge] = useState<number>(18);
   const [maxAge, setMaxAge] = useState<number>(100);
 
@@ -96,21 +96,13 @@ export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
         p.longitude
       );
       const matchesDistance =
-        maxDistance >= MAX_DISTANCE_UNLIMITED ||
+        maxDistance >= MAX_DISTANCE ||
         distance === null ||
         distance <= maxDistance;
 
       return matchesGender && matchesAge && matchesDistance;
     });
-  }, [
-    profiles,
-    genderFilter,
-    maxDistance,
-    minAge,
-    maxAge,
-    profile?.latitude,
-    profile?.longitude,
-  ]);
+  }, [profiles, genderFilter, maxDistance, minAge, maxAge, profile]);
 
   const handleAction = async (target: Profile, action: SwipeAction) => {
     if (!profile) return;
@@ -123,7 +115,7 @@ export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
 
   const resetFilters = () => {
     setGenderFilter(profile?.interested_in ?? 'everyone');
-    setMaxDistance(MAX_DISTANCE_UNLIMITED);
+    setMaxDistance(MAX_DISTANCE);
     setMinAge(18);
     setMaxAge(100);
   };
@@ -131,7 +123,7 @@ export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
   const hasActiveFilters =
     minAge !== 18 ||
     maxAge !== 100 ||
-    maxDistance < MAX_DISTANCE_UNLIMITED ||
+    maxDistance < MAX_DISTANCE ||
     genderFilter !== (profile?.interested_in ?? 'everyone');
 
   if (!profile) return null;
@@ -151,10 +143,7 @@ export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
             Tirapp
           </h1>
           <p className="text-xs text-zinc-400 mt-1">
-            {genderLabel} ·{' '}
-            {maxDistance >= MAX_DISTANCE_UNLIMITED
-              ? 'Cualquier distancia'
-              : `Hasta ${maxDistance} km`}
+            {genderLabel} · Hasta {maxDistance} km
           </p>
         </div>
 
@@ -199,21 +188,19 @@ export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
                 </select>
               </div>
 
-              {/* Distancia máxima */}
+              {/* Distancia máxima (1 - 169 km) */}
               <div>
                 <div className="flex items-center justify-between text-[11px] mb-1">
                   <span className="text-zinc-400">Distancia máxima</span>
                   <span className="text-zinc-200 font-semibold">
-                    {maxDistance >= MAX_DISTANCE_UNLIMITED
-                      ? 'Sin límite'
-                      : `Hasta ${maxDistance} km`}
+                    Hasta {maxDistance} km
                   </span>
                 </div>
                 <input
                   type="range"
-                  min={5}
-                  max={MAX_DISTANCE_UNLIMITED}
-                  step={5}
+                  min={1}
+                  max={MAX_DISTANCE}
+                  step={1}
                   value={maxDistance}
                   onChange={(e) => setMaxDistance(Number(e.target.value))}
                   className="w-full accent-rose-500 cursor-pointer"

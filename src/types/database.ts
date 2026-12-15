@@ -5,22 +5,16 @@ export type SwipeAction = 'like' | 'pass' | 'superlike';
 export interface Profile {
   id: string;
   name: string;
-  bio: string;
+  bio: string | null;
   birth_date: string;
   gender: Gender;
   interested_in: InterestedIn;
-  city: string;
+  city: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   photos: string[];
-  verified?: boolean;
-  created_at: string;
-}
-
-export interface Swipe {
-  id: string;
-  swiper_id: string;
-  swiped_id: string;
-  action: SwipeAction;
-  created_at: string;
+  verified: boolean;
+  created_at?: string;
 }
 
 export interface Match {
@@ -36,6 +30,5 @@ export interface Message {
   match_id: string;
   sender_id: string;
   content: string;
-  read_at: string | null;
   created_at: string;
 }
