@@ -1,50 +1,23 @@
 import { supabase } from './supabase';
-import type { Profile, InterestedIn } from '../types/database';
+import type { InterestedIn, Profile } from '../types/database';
 
-export async function getDiscoverProfiles(
-  currentUserId: string,
-  interestedIn: InterestedIn,
-  city?: string
-): Promise<Profile[]> {
-  const { data: swipedRows, error: swipeError } = await supabase
-    .from('swipes')
-    .select('swiped_id')
-    .eq('swiper_id', currentUserId);
-
-  if (swipeError) throw swipeError;
-
-  const excludedIds = [
-    currentUserId,
-    ...(swipedRows ?? []).map((row) => row.swiped_id),
-  ];
-
-  let query = supabase
+export async function getProfile(userId: string): Promise<Profile | null> {
+  const { data, error } = await supabase
     .from('profiles')
     .select('*')
-    .not('id', 'in', `(${excludedIds.join(',')})`)
-    .limit(20);
+    .eq('id', userId)
+    .maybeSingle();
 
-  if (interestedIn === 'male') {
-    query = query.eq('gender', 'male');
-  } else if (interestedIn === 'female') {
-    query = query.eq('gender', 'female');
-  }
-
-  if (city && city.trim() !== '') {
-    query = query.ilike('city', `%${city.trim()}%`);
-  }
-
-  const { data, error } = await query;
   if (error) throw error;
-  return (data ?? []) as Profile[];
+  return data as Profile | null;
 }
 
 export async function upsertProfile(
-  profileData: Omit<Profile, 'created_at'>
+  profileData: Partial<Profile> & { id: string }
 ): Promise<Profile> {
   const { data, error } = await supabase
     .from('profiles')
-    .upsert(profileData, { onConflict: 'id' })
+    .upsert(profileData)
     .select()
     .single();
 
@@ -67,4 +40,34 @@ export async function uploadProfilePhoto(
 
   const { data } = supabase.storage.from('avatars').getPublicUrl(filePath);
   return data.publicUrl;
+}
+
+export async function getDiscoverProfiles(
+  currentUserId: string,
+  interestedIn: InterestedIn
+): Promise<Profile[]> {
+  const { data: swipedRows } = await supabase
+    .from('swipes')
+    .select('swiped_id')
+    .eq('swiper_id', currentUserId);
+
+  const excludedIds = [
+    currentUserId,
+    ...(swipedRows ?? []).map((r) => r.swiped_id),
+  ];
+
+  let query = supabase
+    .from('profiles')
+    .select('*')
+    .not('id', 'in', `(${excludedIds.join(',')})`)
+    .limit(100);
+
+  if (interestedIn === 'female' || interestedIn === 'male') {
+    query = query.eq('gender', interestedIn);
+  }
+
+  const { data, error } = await query;
+  if (error) throw error;
+
+  return (data ?? []) as Profile[];
 }
