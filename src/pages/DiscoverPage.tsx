@@ -63,19 +63,18 @@ export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
   const [minAge, setMinAge] = useState<number>(18);
   const [maxAge, setMaxAge] = useState<number>(100);
 
-  // Una sola preferencia: siempre sale de profile.interested_in
   const preference: InterestedIn = profile?.interested_in ?? 'everyone';
 
   const loadFeed = useCallback(async () => {
     if (!profile?.id) return;
     setLoading(true);
     try {
-      const list = await getDiscoverProfiles(profile.id, 'everyone');
+      const list = await getDiscoverProfiles(profile.id, preference);
       setProfiles(list);
     } finally {
       setLoading(false);
     }
-  }, [profile?.id]);
+  }, [profile?.id, preference]);
 
   useEffect(() => {
     loadFeed();
@@ -83,7 +82,6 @@ export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
 
   const handlePreferenceChange = async (nextPref: InterestedIn) => {
     if (!profile) return;
-    // Actualiza al instante en UI y persiste en perfil/Supabase
     setProfile({ ...profile, interested_in: nextPref });
     try {
       const updated = await upsertProfile({
@@ -92,7 +90,7 @@ export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
       });
       setProfile(updated);
     } catch {
-      // Mantiene el estado local aunque falle la red
+      // Mantiene el estado local si falla la red
     }
   };
 
@@ -117,15 +115,7 @@ export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
 
       return matchesGender && matchesAge && matchesDistance;
     });
-  }, [
-    profiles,
-    preference,
-    maxDistance,
-    minAge,
-    maxAge,
-    profile?.latitude,
-    profile?.longitude,
-  ]);
+  }, [profiles, preference, maxDistance, minAge, maxAge, profile]);
 
   const handleAction = async (target: Profile, action: SwipeAction) => {
     if (!profile) return;
@@ -193,7 +183,6 @@ export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
             className="overflow-hidden mb-3"
           >
             <div className="p-3.5 rounded-2xl bg-zinc-900/95 border border-zinc-800 space-y-3">
-              {/* Preferencia única sincronizada con Mi Perfil */}
               <div>
                 <label className="block text-[11px] text-zinc-400 mb-1">
                   Mostrarme perfiles de
@@ -211,7 +200,6 @@ export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
                 </select>
               </div>
 
-              {/* Distancia máxima (1 - 169 km) */}
               <div>
                 <div className="flex items-center justify-between text-[11px] mb-1">
                   <span className="text-zinc-400">Distancia máxima</span>
@@ -230,7 +218,6 @@ export function DiscoverPage({ onOpenChat }: DiscoverPageProps) {
                 />
               </div>
 
-              {/* Rango de edad fijo 18 - 100 */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="text-zinc-400">Rango de edad (18 - 100)</span>
